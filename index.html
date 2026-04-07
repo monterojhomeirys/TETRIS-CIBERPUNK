@@ -1,0 +1,416 @@
+﻿<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tetris Cyberpunk Neo-Grid</title>
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Google Fonts & Icons -->
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #050505;
+            --panel-color: #121212;
+            --accent-color: #00f3ff; /* Cyan Ciberpunk */
+            --neon-pink: #ff00ff;
+            --neon-yellow: #f3ff00;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: white;
+            font-family: 'Orbitron', sans-serif;
+            overflow-x: hidden;
+            touch-action: none; /* Evita zoom al tocar botones */
+        }
+
+        .game-container {
+            max-width: 900px;
+            margin: 20px auto;
+        }
+
+        #tetris-canvas {
+            border: 3px solid var(--accent-color);
+            box-shadow: 0 0 20px rgba(0, 243, 255, 0.3);
+            background-color: #000;
+            display: block;
+            margin: 0 auto;
+            max-width: 100%;
+            height: auto;
+        }
+
+        .hud-panel {
+            background: var(--panel-color);
+            border-left: 4px solid var(--neon-pink);
+            padding: 15px;
+            margin-bottom: 10px;
+        }
+
+        .btn-cyber {
+            background: transparent;
+            border: 2px solid var(--accent-color);
+            color: var(--accent-color);
+            text-transform: uppercase;
+            font-weight: bold;
+            transition: 0.3s;
+        }
+
+            .btn-cyber:hover {
+                background: var(--accent-color);
+                color: black;
+                box-shadow: 0 0 15px var(--accent-color);
+            }
+
+        .controls-hint kbd {
+            background-color: #333;
+            color: var(--neon-yellow);
+            font-size: 0.8rem;
+        }
+
+        /* Controles móviles */
+        .touch-controls {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        @media (min-width: 992px) {
+            .touch-controls {
+                display: none;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container game-container">
+        <div class="row">
+            <!-- Panel Izquierdo: Info -->
+            <div class="col-lg-4 order-2 order-lg-1">
+                <div class="hud-panel">
+                    <h2 class="text-center mb-4" style="color: var(--accent-color);">TETRIS 2077</h2>
+                    <div class="d-flex justify-content-between mb-2">
+                        <span>PUNTAJE:</span>
+                        <span id="score" class="fw-bold text-warning">0</span>
+                    </div>
+                    <div class="d-flex justify-content-between mb-2">
+                        <span>TIEMPO:</span>
+                        <span id="timer" class="fw-bold text-info">02:00</span>
+                    </div>
+                    <div class="d-flex justify-content-between mb-2">
+                        <span>NIVEL:</span>
+                        <span id="level-display" class="fw-bold">1</span>
+                    </div>
+                </div>
+
+                <div class="hud-panel d-none d-lg-block">
+                    <h6>CONTROLES</h6>
+                    <p class="small mb-1"><kbd>←</kbd> <kbd>→</kbd> Mover</p>
+                    <p class="small mb-1"><kbd>↑</kbd> o <kbd>X</kbd> Rotar</p>
+                    <p class="small mb-1"><kbd>↓</kbd> Bajar</p>
+                    <p class="small mb-1"><kbd>Espacio</kbd> Caída Rápida</p>
+                </div>
+
+                <button class="btn btn-cyber w-100 mb-2" onclick="startGame()">INICIAR JUEGO</button>
+                <button class="btn btn-outline-secondary w-100 btn-sm" data-bs-toggle="modal" data-bs-target="#settingsModal">⚙️ AJUSTES</button>
+            </div>
+
+            <!-- Panel Central: Juego -->
+            <div class="col-lg-8 order-1 order-lg-2 text-center">
+                <canvas id="tetris-canvas"></canvas>
+
+                <!-- Controles Táctiles -->
+                <div class="touch-controls px-3">
+                    <button class="btn btn-cyber" onmousedown="playerMove(-1)">◀️</button>
+                    <button class="btn btn-cyber" onmousedown="playerRotate(1)">🔄</button>
+                    <button class="btn btn-cyber" onmousedown="playerMove(1)">▶️</button>
+                    <div></div>
+                    <button class="btn btn-cyber" onmousedown="playerDrop()">🔽</button>
+                    <div></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Ajustes -->
+    <div class="modal fade" id="settingsModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content bg-dark border-info">
+                <div class="modal-header border-info">
+                    <h5 class="modal-title text-info">CONFIGURACIÓN</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <label class="form-label">Velocidad Inicial:</label>
+                    <select id="diff-speed" class="form-select bg-dark text-white border-secondary">
+                        <option value="1000">Novato (Lento)</option>
+                        <option value="600" selected>Agente (Normal)</option>
+                        <option value="200">Cyber-God (Rápido)</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Script Principal -->
+    <script>
+    const canvas = document.getElementById('tetris-canvas');
+    const context = canvas.getContext('2d');
+    const scoreElement = document.getElementById('score');
+    const timerElement = document.getElementById('timer');
+
+    // Configuración inicial
+    context.scale(30, 30); // Cada celda mide 30px
+    canvas.width = 300; // 10 columnas
+    canvas.height = 600; // 20 filas
+
+    // Definición de piezas
+    function createPiece(type) {
+        if (type === 'I') return [[0, 1, 0, 0], [0, 1, 0, 0], [0, 1, 0, 0], [0, 1, 0, 0]];
+        else if (type === 'L') return [[0, 2, 0], [0, 2, 0], [0, 2, 2]];
+        else if (type === 'J') return [[0, 3, 0], [0, 3, 0], [3, 3, 0]];
+        else if (type === 'O') return [[4, 4], [4, 4]];
+        else if (type === 'Z') return [[5, 5, 0], [0, 5, 5], [0, 0, 0]];
+        else if (type === 'S') return [[0, 6, 6], [6, 6, 0], [0, 0, 0]];
+        else if (type === 'T') return [[0, 7, 0], [7, 7, 7], [0, 0, 0]];
+    }
+
+    const colors = [
+        null,
+        '#00f3ff', // I - Cyan
+        '#ffaa00', // L - Orange
+        '#0033ff', // J - Blue
+        '#f3ff00', // O - Yellow
+        '#ff0000', // Z - Red
+        '#00ff00', // S - Green
+        '#ff00ff', // T - Purple
+    ];
+
+    function createMatrix(w, h) {
+        const matrix = [];
+        while (h--) matrix.push(new Array(w).fill(0));
+        return matrix;
+    }
+
+    // Lógica de colisión
+    function collide(arena, player) {
+        const [m, o] = [player.matrix, player.pos];
+        for (let y = 0; y < m.length; ++y) {
+            for (let x = 0; x < m[y].length; ++x) {
+                if (m[y][x] !== 0 && (arena[y + o.y] && arena[y + o.y][x + o.x]) !== 0) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // Unir pieza muerta a la arena
+    function merge(arena, player) {
+        player.matrix.forEach((row, y) => {
+            row.forEach((value, x) => {
+                if (value !== 0) {
+                    arena[y + player.pos.y][x + player.pos.x] = value;
+                }
+            });
+        });
+    }
+
+    // Limpiar líneas completas
+    function arenaSweep() {
+        let rowCount = 1;
+        outer: for (let y = arena.length - 1; y > 0; --y) {
+            for (let x = 0; x < arena[y].length; ++x) {
+                if (arena[y][x] === 0) continue outer;
+            }
+            const row = arena.splice(y, 1)[0].fill(0);
+            arena.unshift(row);
+            ++y;
+            player.score += rowCount * 10;
+            rowCount *= 2;
+        }
+        scoreElement.innerText = player.score;
+    }
+
+    // Rotación de matriz
+    function rotate(matrix, dir) {
+        for (let y = 0; y < matrix.length; ++y) {
+            for (let x = 0; x < y; ++x) {
+                [matrix[x][y], matrix[y][x]] = [matrix[y][x], matrix[x][y]];
+            }
+        }
+        if (dir > 0) matrix.forEach(row => row.reverse());
+        else matrix.reverse();
+    }
+
+    // Jugador
+    const arena = createMatrix(10, 20);
+    const player = {
+        pos: {x: 0, y: 0},
+        matrix: null,
+        score: 0,
+    };
+
+    // Dibujado
+    function draw() {
+        context.fillStyle = '#000';
+        context.fillRect(0, 0, canvas.width, canvas.height);
+
+        drawMatrix(arena, {x: 0, y: 0});
+        drawMatrix(player.matrix, player.pos);
+    }
+
+    function drawMatrix(matrix, offset) {
+        matrix.forEach((row, y) => {
+            row.forEach((value, x) => {
+                if (value !== 0) {
+                    // Cuerpo del bloque
+                    context.fillStyle = colors[value];
+                    context.fillRect(x + offset.x, y + offset.y, 1, 1);
+                    // Efecto de brillo/borde
+                    context.strokeStyle = 'white';
+                    context.lineWidth = 0.05;
+                    context.strokeRect(x + offset.x, y + offset.y, 1, 1);
+                }
+            });
+        });
+    }
+
+    // Ciclo de caída
+    let dropCounter = 0;
+    let dropInterval = 1000;
+    let lastTime = 0;
+
+    function update(time = 0) {
+        if(gameOver) return;
+        const deltaTime = time - lastTime;
+        lastTime = time;
+
+        dropCounter += deltaTime;
+        if (dropCounter > dropInterval) {
+            playerDrop();
+        }
+
+        draw();
+        requestAnimationFrame(update);
+    }
+
+    function playerDrop() {
+        player.pos.y++;
+        if (collide(arena, player)) {
+            player.pos.y--;
+            merge(arena, player);
+            playerReset();
+            arenaSweep();
+        }
+        dropCounter = 0;
+    }
+
+    function playerMove(dir) {
+        player.pos.x += dir;
+        if (collide(arena, player)) {
+            player.pos.x -= dir;
+        }
+    }
+
+    function playerRotate(dir) {
+        const pos = player.pos.x;
+        let offset = 1;
+        rotate(player.matrix, dir);
+        while (collide(arena, player)) {
+            player.pos.x += offset;
+            offset = -(offset + (offset > 0 ? 1 : -1));
+            if (offset > player.matrix[0].length) {
+                rotate(player.matrix, -dir);
+                player.pos.x = pos;
+                return;
+            }
+        }
+    }
+
+    function playerReset() {
+        const pieces = 'ILJOTSZ';
+        player.matrix = createPiece(pieces[pieces.length * Math.random() | 0]);
+        player.pos.y = 0;
+        player.pos.x = (arena[0].length / 2 | 0) - (player.matrix[0].length / 2 | 0);
+
+        if (collide(arena, player)) {
+            finishGame("GAME OVER");
+        }
+    }
+
+    // Temporizador
+    let timeLeft = 120;
+    let gameTimerInterval;
+    let gameOver = true;
+
+    function startTimer() {
+        clearInterval(gameTimerInterval);
+        gameTimerInterval = setInterval(() => {
+            if(gameOver) return;
+            timeLeft--;
+            let mins = Math.floor(timeLeft / 60);
+            let secs = timeLeft % 60;
+            timerElement.innerText = `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+            if(timeLeft <= 0) finishGame("TIEMPO AGOTADO");
+        }, 1000);
+    }
+
+    function startGame() {
+        arena.forEach(row => row.fill(0));
+        player.score = 0;
+        scoreElement.innerText = "0";
+        timeLeft = 120;
+        gameOver = false;
+        dropInterval = parseInt(document.getElementById('diff-speed').value);
+        playerReset();
+        startTimer();
+        update();
+    }
+
+    function finishGame(msg) {
+        gameOver = true;
+        clearInterval(gameTimerInterval);
+        alert(`${msg}\nPuntaje Final: ${player.score}`);
+    }
+
+    // Eventos Teclado
+    document.addEventListener('keydown', event => {
+        if (event.keyCode === 37) playerMove(-1); // Izq
+        else if (event.keyCode === 39) playerMove(1);  // Der
+        else if (event.keyCode === 40) playerDrop();   // Abajo
+        else if (event.keyCode === 38 || event.keyCode === 88) playerRotate(1); // Arriba o X
+        else if (event.keyCode === 90) playerRotate(-1); // Z
+        else if (event.keyCode === 32) { // Espacio (Caída rápida)
+            while(!collide(arena, player)) player.pos.y++;
+            player.pos.y--;
+            playerDrop();
+        }
+    });
+
+    // Control Mouse/Click para rotar y arrastrar
+    let isDragging = false;
+    let startX = 0;
+    canvas.addEventListener('mousedown', (e) => {
+        isDragging = true;
+        startX = e.clientX;
+    });
+    canvas.addEventListener('mouseup', (e) => {
+        if (Math.abs(e.clientX - startX) < 10) playerRotate(1); // Clic corto rota
+        isDragging = false;
+    });
+    canvas.addEventListener('mousemove', (e) => {
+        if(!isDragging) return;
+        const diff = e.clientX - startX;
+        if(diff > 40) { playerMove(1); startX = e.clientX; }
+        if(diff < -40) { playerMove(-1); startX = e.clientX; }
+    });
+
+    </script>
+
+    <!-- Bootstrap JS Bundle -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
